@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterator, Sequence
+from contextlib import nullcontext
 from typing import Literal
 
 import httpx
@@ -26,7 +27,7 @@ class ProxmintLoader(BaseLoader):
     """Load web pages through Proxmint residential, datacenter or mobile proxies.
 
     Every URL gets a new exit IP unless ``session_minutes`` is set, in which case the
-    whole run leaves from one IP (useful when the pages belong to one browsing session).
+    whole run keeps one IP and its cookies (useful when the pages belong to one browsing session).
 
     .. code-block:: python
 
@@ -78,11 +79,13 @@ class ProxmintLoader(BaseLoader):
             session_id=new_session_id() if self.session_minutes else None,
             session_minutes=self.session_minutes,
         )
-        with self._client(creds, username) as client:
+        with self._client(creds, username) as shared:
             for url in self.urls:
                 try:
-                    page = fetch(client, url)
-                except (GatewayError, httpx.HTTPError) as e:
+                    # One connection is one exit IP: without a session, every URL gets a client of its own.
+                    with nullcontext(shared) if self.session_minutes else self._client(creds, username) as client:
+                        page = fetch(client, url)
+                except (GatewayError, httpx.HTTPError, ValueError) as e:
                     if not self.continue_on_failure:
                         raise
                     logger.warning("Skipped %s: %s", url, e)

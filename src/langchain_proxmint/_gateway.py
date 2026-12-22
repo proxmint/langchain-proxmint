@@ -171,7 +171,8 @@ def fetch(client: httpx.Client, url: str) -> Page:
     except httpx.ProxyError as e:  # HTTPS: the refusal comes back on the CONNECT
         raise _gateway_error(str(e)) from e
     reason = r.reason_phrase.strip().upper()
-    if r.status_code in (400, 403, 407, 500, 502, 503) and reason in GATEWAY_ERRORS:  # plain HTTP
+    # Plain HTTP: a 407 is always the gateway's, the other codes only with one of its reasons.
+    if r.status_code == 407 or (r.status_code in (400, 403, 500, 502, 503) and reason in GATEWAY_ERRORS):
         raise _gateway_error(f"{r.status_code} {reason}")
     ctype = r.headers.get("content-type", "")
     body = r.text

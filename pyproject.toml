@@ -1,6 +1,6 @@
 [project]
 name = "langchain-proxmint"
-version = "0.1.0"
+version = "0.1.1"
 description = "LangChain tool and document loader that read web pages through Proxmint residential, datacenter and mobile proxies, with country, city and ASN targeting and sticky sessions."
 readme = "README.md"
 license = "MIT"

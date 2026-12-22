@@ -30,6 +30,8 @@ login instead, with `PROXMINT_USERNAME` and `PROXMINT_PASSWORD` or the `username
 
 ## Use the tool in an agent
 
+The agent needs LangChain and a model package as well: `pip install langchain langchain-anthropic`.
+
 ```python
 from langchain.agents import create_agent
 from langchain_proxmint import ProxmintFetchTool
@@ -76,8 +78,10 @@ docs = loader.load()
 print(docs[0].metadata)  # source, requested_url, status, title, content_type, country
 ```
 
-Each URL gets a new IP unless `session_minutes` is set. Failed URLs are logged and skipped; pass
-`continue_on_failure=False` to raise instead.
+Each URL gets a new IP, also when the pages are on one site. With `session_minutes` the whole run keeps one IP and
+its cookies. Without it, a redirect to another site, or from http to https, can change the IP halfway through a URL.
+
+Failed URLs are logged and skipped; pass `continue_on_failure=False` to raise instead.
 
 ## Good to know
 

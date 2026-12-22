@@ -1,3 +1,6 @@
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
 import httpx
 from langchain_tests.unit_tests import ToolsUnitTests
 
@@ -56,10 +59,41 @@ def test_loader(monkeypatch):
     seen: list = []
     monkeypatch.setattr(ProxmintLoader, "_client", fake_client(seen))
     monkeypatch.setattr("langchain_proxmint.document_loaders.load_credentials", lambda *a, **k: CREDS)
-    docs = ProxmintLoader(["https://a.example/", "http://fail.example/", "https://b.example/"], country="gb").load()
+    docs = ProxmintLoader(["https://a.example/", "http://fail.example/", "no-scheme", "https://b.example/"], country="gb").load()
     assert [d.page_content for d in docs] == ["Hello from a.example", "Hello from b.example"]
     assert docs[0].metadata["title"] == "Page a.example" and docs[0].metadata["country"] == "gb"
-    assert seen == ["login__cr.gb"]
+    assert set(seen) == {"login__cr.gb"}
+
+
+def test_one_gateway_connection_per_url(monkeypatch):
+    """One connection is one exit IP: a URL and its redirect share one, two URLs don't unless there's a session."""
+    ports: list[int] = []
+
+    class Gateway(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_GET(self):
+            ports.append(self.client_address[1])
+            self.send_response(302 if self.path.endswith("/old") else 200)
+            self.send_header("location", "/new")
+            self.send_header("content-length", "0")
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Gateway)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    creds = Credentials("login", "secret", "127.0.0.1", server.server_port)
+    monkeypatch.setattr("langchain_proxmint.document_loaders.load_credentials", lambda *a, **k: creds)
+    urls = ["http://a.example/old", "http://a.example/1", "http://a.example/2"]
+
+    ProxmintLoader(urls).load()
+    assert len(ports) == 4 and ports[0] == ports[1] and len(set(ports)) == 3
+    ports.clear()
+    ProxmintLoader(urls, session_minutes=10).load()
+    assert len(ports) == 4 and len(set(ports)) == 1
+    server.shutdown()
 
 
 class TestProxmintFetchToolStandard(ToolsUnitTests):

@@ -90,6 +90,8 @@ def test_fetch_page_and_gateway_refusal():
     assert fetch(page_client(403, b"Forbidden"), "http://example.com/").status == 403
     with pytest.raises(GatewayError, match="No IPs match your targeting"):
         fetch(page_client(503, b"NO_RAY"), "http://example.com/")
+    with pytest.raises(GatewayError, match="407"):  # a reason this version doesn't know
+        fetch(page_client(407, b"Proxy Authentication Required"), "http://example.com/")
     with pytest.raises(ValueError):
         fetch(page_client(), "ftp://example.com/")
 
